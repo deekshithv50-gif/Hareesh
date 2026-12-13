@@ -1,0 +1,6 @@
+{
+  "name": "Forma — Project Creation Workspace",
+  "description": "Structured workspace to define, scaffold, and launch new software, product, and research projects with milestones, deliverables, and exportable charters.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

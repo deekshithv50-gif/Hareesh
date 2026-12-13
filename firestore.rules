@@ -1,0 +1,172 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny all unmatched paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Helpers ---
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTagList(listVal, maxLen, itemMax) {
+      return listVal is list
+        && listVal.size() <= maxLen
+        && (listVal.size() == 0 || (listVal[0] is string && listVal[0].size() >= 1 && listVal[0].size() <= itemMax));
+    }
+
+    // --- Validation Blueprints ---
+    function isValidProject(data) {
+      return data.keys().hasAll([
+          'ownerId', 'ownerName', 'title', 'slug', 'category', 'visibility',
+          'status', 'priority', 'summary', 'objectives', 'targetDate',
+          'budget', 'currency', 'tags', 'stack', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'ownerName', 'title', 'slug', 'category', 'visibility',
+          'status', 'priority', 'summary', 'objectives', 'targetDate',
+          'budget', 'currency', 'tags', 'stack', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 120
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 120
+        && data.slug is string && data.slug.size() >= 2 && data.slug.size() <= 80 && data.slug.matches('^[a-z0-9-]+$')
+        && data.category in ['software', 'product', 'research', 'marketing', 'operations', 'design']
+        && data.visibility in ['private', 'team', 'public']
+        && data.status in ['draft', 'active', 'paused', 'archived']
+        && data.priority in ['low', 'medium', 'high', 'critical']
+        && data.summary is string && data.summary.size() <= 1000
+        && data.objectives is string && data.objectives.size() <= 2000
+        && data.targetDate is string && data.targetDate.size() <= 20
+        && (data.budget is int || data.budget is float) && data.budget >= 0 && data.budget <= 100000000
+        && data.currency in ['USD', 'EUR', 'GBP', 'JPY', 'INR']
+        && isValidTagList(data.tags, 8, 32)
+        && isValidTagList(data.stack, 10, 40)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMilestone(data, projectId) {
+      return data.keys().hasAll([
+          'projectId', 'ownerId', 'title', 'deliverable', 'dueDate',
+          'status', 'orderIndex', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'projectId', 'ownerId', 'title', 'deliverable', 'dueDate',
+          'status', 'orderIndex', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.projectId)
+        && data.projectId == projectId
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.deliverable is string && data.deliverable.size() <= 300
+        && data.dueDate is string && data.dueDate.size() <= 20
+        && data.status in ['planned', 'in_progress', 'completed']
+        && (data.orderIndex is int || data.orderIndex is float) && data.orderIndex >= 0 && data.orderIndex <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Projects Collection ---
+    match /projects/{projectId} {
+      allow get: if isSignedIn() && isValidId(projectId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+
+      allow create: if isSignedIn()
+        && isValidId(projectId)
+        && isValidProject(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidId(projectId)
+        && isValidProject(incoming())
+        && existing().ownerId == request.auth.uid
+        && existing().status != 'archived'
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Edit project specification details
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'ownerName', 'title', 'slug', 'category', 'visibility',
+            'status', 'priority', 'summary', 'objectives', 'targetDate',
+            'budget', 'currency', 'tags', 'stack', 'updatedAt'
+          ]) ||
+          // Action: Update project status only
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        );
+
+      allow delete: if isSignedIn()
+        && isValidId(projectId)
+        && existing().ownerId == request.auth.uid;
+
+      // --- Milestones Subcollection ---
+      match /milestones/{milestoneId} {
+        allow get: if isSignedIn()
+          && isValidId(projectId)
+          && isValidId(milestoneId)
+          && existing().ownerId == request.auth.uid
+          && get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid;
+
+        allow list: if isSignedIn()
+          && existing().ownerId == request.auth.uid
+          && get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid;
+
+        allow create: if isSignedIn()
+          && isValidId(projectId)
+          && isValidId(milestoneId)
+          && isValidMilestone(incoming(), projectId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && getAfter(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid
+          && getAfter(/databases/$(database)/documents/projects/$(projectId)).data.status != 'archived';
+
+        allow update: if isSignedIn()
+          && isValidId(projectId)
+          && isValidId(milestoneId)
+          && isValidMilestone(incoming(), projectId)
+          && existing().ownerId == request.auth.uid
+          && existing().projectId == projectId
+          && incoming().ownerId == existing().ownerId
+          && incoming().projectId == existing().projectId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid
+          && get(/databases/$(database)/documents/projects/$(projectId)).data.status != 'archived'
+          && (
+            // Action: Edit milestone fields
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'deliverable', 'dueDate', 'status', 'orderIndex', 'updatedAt'
+            ]) ||
+            // Action: Toggle milestone status
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          );
+
+        allow delete: if isSignedIn()
+          && isValidId(projectId)
+          && isValidId(milestoneId)
+          && existing().ownerId == request.auth.uid
+          && get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid
+          && get(/databases/$(database)/documents/projects/$(projectId)).data.status != 'archived';
+      }
+    }
+  }
+}

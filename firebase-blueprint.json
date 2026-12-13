@@ -1,0 +1,199 @@
+{
+  "entities": {
+    "Project": {
+      "title": "Project",
+      "description": "A structured project specification created by a user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the user who owns the project.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerName": {
+          "type": "string",
+          "description": "Display name of the project creator.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "title": {
+          "type": "string",
+          "description": "Project title.",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "slug": {
+          "type": "string",
+          "description": "URL-safe identifier slug.",
+          "minLength": 2,
+          "maxLength": 80,
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "category": {
+          "type": "string",
+          "description": "Primary domain of the project.",
+          "enum": ["software", "product", "research", "marketing", "operations", "design"]
+        },
+        "visibility": {
+          "type": "string",
+          "description": "Access scope setting for the project charter.",
+          "enum": ["private", "team", "public"]
+        },
+        "status": {
+          "type": "string",
+          "description": "Lifecycle status of the project.",
+          "enum": ["draft", "active", "paused", "archived"]
+        },
+        "priority": {
+          "type": "string",
+          "description": "Execution priority level.",
+          "enum": ["low", "medium", "high", "critical"]
+        },
+        "summary": {
+          "type": "string",
+          "description": "Concise executive overview of the project.",
+          "maxLength": 1000
+        },
+        "objectives": {
+          "type": "string",
+          "description": "Key outcomes and success criteria.",
+          "maxLength": 2000
+        },
+        "targetDate": {
+          "type": "string",
+          "description": "Target launch date in YYYY-MM-DD format or empty.",
+          "maxLength": 20
+        },
+        "budget": {
+          "type": "number",
+          "description": "Planned project budget."
+        },
+        "currency": {
+          "type": "string",
+          "description": "Budget currency code.",
+          "enum": ["USD", "EUR", "GBP", "JPY", "INR"]
+        },
+        "tags": {
+          "type": "array",
+          "description": "Bounded list of up to 8 short topic tags."
+        },
+        "stack": {
+          "type": "array",
+          "description": "Bounded list of up to 10 tools, capabilities, or technologies."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-modified timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "ownerName",
+        "title",
+        "slug",
+        "category",
+        "visibility",
+        "status",
+        "priority",
+        "summary",
+        "objectives",
+        "targetDate",
+        "budget",
+        "currency",
+        "tags",
+        "stack",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Milestone": {
+      "title": "Milestone",
+      "description": "A scheduled milestone and deliverable belonging to a project.",
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "description": "Parent project document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the project owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Milestone title.",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "deliverable": {
+          "type": "string",
+          "description": "Primary artifact or deliverable description.",
+          "maxLength": 300
+        },
+        "dueDate": {
+          "type": "string",
+          "description": "Target completion date (YYYY-MM-DD or empty).",
+          "maxLength": 20
+        },
+        "status": {
+          "type": "string",
+          "description": "Milestone completion state.",
+          "enum": ["planned", "in_progress", "completed"]
+        },
+        "orderIndex": {
+          "type": "number",
+          "description": "Display order index."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-modified timestamp."
+        }
+      },
+      "required": [
+        "projectId",
+        "ownerId",
+        "title",
+        "deliverable",
+        "dueDate",
+        "status",
+        "orderIndex",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/projects/{projectId}": {
+      "schema": {
+        "$ref": "#/entities/Project"
+      },
+      "description": "User-created project specifications and charters."
+    },
+    "/projects/{projectId}/milestones/{milestoneId}": {
+      "schema": {
+        "$ref": "#/entities/Milestone"
+      },
+      "description": "Milestones and deliverables scoped under a parent project."
+    }
+  }
+}
